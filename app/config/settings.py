@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     # Pfade
     DEVICES_YAML_PATH: str = Field(default="data/devices.yaml")
 
+    REOLINK_IP: str = Field(default="")
+    REOLINK_PASSWORD: str = Field(default="")
+    STREAM_DOMAIN: str = Field(default="")
+
     class Config:
         env_file = ".env"
         env_file_encoding = "utf-8"

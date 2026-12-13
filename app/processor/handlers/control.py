@@ -1,4 +1,7 @@
 import logging
+import secrets
+import time
+import uuid
 from typing import List
 
 import httpx
@@ -11,6 +14,28 @@ from app.infrastructure.miio_client import MiioClient
 from app.processor.helpers import get_utc_timestamp
 
 logger = logging.getLogger(__name__)
+
+# Temporäre Einmal-Tokens für RTSPS-Kamera-Streams (Token -> Ablaufzeitpunkt)
+ACTIVE_STREAM_TOKENS: dict[str, float] = {}
+
+
+def create_stream_token(ttl_seconds: int = 300) -> str:
+    now = time.time()
+    expired = [t for t, exp in ACTIVE_STREAM_TOKENS.items() if exp < now]
+    for t in expired:
+        del ACTIVE_STREAM_TOKENS[t]
+
+    token = secrets.token_urlsafe(32)
+    ACTIVE_STREAM_TOKENS[token] = now + ttl_seconds
+    return token
+
+
+def validate_stream_token(token: str) -> bool:
+    exp = ACTIVE_STREAM_TOKENS.get(token)
+    if not exp or exp < time.time():
+        ACTIVE_STREAM_TOKENS.pop(token, None)
+        return False
+    return True
 
 
 class ControlHandler:
@@ -28,6 +53,14 @@ class ControlHandler:
             return self._error(endpoint_id, "NO_SUCH_ENDPOINT", header)
 
         try:
+            # Kamera-Stream anfordern (Alexa.CameraStreamController)
+            if namespace == "Alexa.CameraStreamController" and name == "InitializeCameraStreams":
+                domain = target_device.stream_domain or settings.STREAM_DOMAIN
+                stream_token = create_stream_token(ttl_seconds=300)
+                stream_uri = f"rtsps://{domain}:443/haustuer?token={stream_token}"
+                logger.info("📹 Starte Kamera-Stream für '%s' → %s", target_device.name, stream_uri)
+                return self._camera_stream_response(endpoint_id, header, stream_uri)
+
             ctx = []
 
             if namespace == "Alexa.PowerController":
@@ -124,6 +157,33 @@ class ControlHandler:
             await MideaClient.set_mode(d, midea_mode)
 
     # ─── Response Builder ────────────────────────────────
+
+    def _camera_stream_response(self, endpoint_id: str, header: dict, stream_uri: str) -> dict:
+        return {
+            "event": {
+                "header": {
+                    "namespace": "Alexa.CameraStreamController",
+                    "name": "Response",
+                    "payloadVersion": "3",
+                    "messageId": str(uuid.uuid4()),
+                    "correlationToken": header.get("correlationToken"),
+                },
+                "endpoint": {"endpointId": endpoint_id},
+                "payload": {
+                    "cameraStreams": [
+                        {
+                            "uri": stream_uri,
+                            "protocol": "RTSP",
+                            "resolution": {"width": 1280, "height": 720},
+                            "authorizationType": "NONE",
+                            "videoCodec": "H264",
+                            "audioCodec": "AAC",
+                        }
+                    ],
+                    "imageUri": "",
+                },
+            }
+        }
 
     def _prop(self, namespace, name, value, instance=None):
         p = {

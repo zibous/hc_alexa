@@ -28,9 +28,10 @@ class DiscoveryHandler:
     def _build_endpoint(self, d: DeviceConfig) -> dict:
         capabilities = self._build_capabilities(d)
         endpoint_id = d.id.replace(".", "#")
+        display_categories = ["CAMERA", "DOORBELL"] if d.type == "camera" else [d.category]
 
         return {
-            "displayCategories": [d.category],
+            "displayCategories": display_categories,
             "cookie": {},
             "endpointId": endpoint_id,
             "friendlyName": d.name,
@@ -76,6 +77,10 @@ class DiscoveryHandler:
         elif d.type == "sensor":
             caps.append(self._temperature_sensor())
 
+        elif d.type == "camera":
+            caps.append(self._camera_stream_controller())
+            caps.append(self._doorbell_event_source())
+
         # EndpointHealth + Alexa Base (immer am Ende)
         caps.append(self._endpoint_health())
         caps.append({"type": "AlexaInterface", "interface": "Alexa", "version": "3"})
@@ -83,6 +88,30 @@ class DiscoveryHandler:
         return caps
 
     # ─── Capability Builders ─────────────────────────────
+
+    def _camera_stream_controller(self) -> dict:
+        return {
+            "type": "AlexaInterface",
+            "interface": "Alexa.CameraStreamController",
+            "version": "3",
+            "cameraStreamConfigurations": [
+                {
+                    "protocols": ["RTSP"],
+                    "resolutions": [{"width": 1280, "height": 720}],
+                    "authorizationTypes": ["NONE"],
+                    "videoCodecs": ["H264"],
+                    "audioCodecs": ["AAC"],
+                }
+            ],
+        }
+
+    def _doorbell_event_source(self) -> dict:
+        return {
+            "type": "AlexaInterface",
+            "interface": "Alexa.DoorbellEventSource",
+            "version": "3",
+            "proactivelyReported": True,
+        }
 
     def _power_controller(self) -> dict:
         return {

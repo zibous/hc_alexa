@@ -9,7 +9,7 @@ _last_mtime: float = 0
 
 
 def load_devices() -> List[DeviceConfig]:
-    """Lädt devices.yaml – automatischer Reload bei Dateiänderung."""
+    """Lädt devices.yaml – automatischer Reload bei Dateiänderung und löst ${VAR} aus .env auf."""
     global _cache, _last_mtime
 
     path = settings.DEVICES_YAML_PATH
@@ -19,8 +19,15 @@ def load_devices() -> List[DeviceConfig]:
         return _cache
 
     if mtime != _last_mtime:
+        # Alle Werte aus pydantic settings in os.environ spiegeln, damit expandvars sie findet
+        for key, val in settings.model_dump().items():
+            if val is not None and key not in os.environ:
+                os.environ[key] = str(val)
+
         with open(path, "r", encoding="utf-8") as f:
-            data = yaml.safe_load(f)
+            raw_yaml = f.read()
+            expanded_yaml = os.path.expandvars(raw_yaml)
+            data = yaml.safe_load(expanded_yaml)
             _cache = [DeviceConfig(**d) for d in data]
         _last_mtime = mtime
 

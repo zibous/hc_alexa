@@ -1,0 +1,20 @@
+# Authentifizierung direkt gegen deinen hc-alexa Container auf Port 5018
+authMethod: http
+authHTTPAddress: http://hc-alexa:5018/api/rtsp/auth
+
+# RTSP auf Port 8322 (Nginx übernimmt die SSL-Verschlüsselung auf Port 443)
+rtsp: yes
+rtspEncryption: "no"
+rtspAddress: :8322
+
+# Ungenutzte Protokolle abschalten
+rtmp: no
+hls: no
+webrtc: no
+srt: no
+
+paths:
+  haustuer:
+    # Die Source-URL wird automatisch aus .env (MTX_PATHS_HAUSTUER_SOURCE) geladen
+    sourceOnDemand: yes
+    sourceOnDemandCloseAfter: 10s

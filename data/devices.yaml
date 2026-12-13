@@ -4,6 +4,19 @@
 
 # INTERIOR_BLIND, TEMPERATURE_SENSOR, THERMOSTAT, LIGHT, SWITCH, SENSOR
 
+# ──────────────────────────────────────────────
+# Kamera
+# ──────────────────────────────────────────────
+# - id: camera.haustuer
+#   name: "Haustür"
+#   type: camera
+#   category: CAMERA
+#   protocol: rtsp
+#   ip: "${REOLINK_IP}"
+#   username: "admin"
+#   password: "${REOLINK_PASSWORD}"
+#   stream_domain: "${STREAM_DOMAIN}"
+#   hardware: Reolink D340W
 
 # ──────────────────────────────────────────────
 # Rollläden (Shelly HTTP)
@@ -344,7 +357,7 @@
 
 # ──────────────────────────────────────────────
 # Schalter (ESPHome HTTP API)
-# http://10.1.1.49/switch/t_roffner
+#  http://10.1.1.49/switch/t_roffner/turn_on
 # {"id":"switch-t_roffner","value":false,"state":"OFF"}
 # ──────────────────────────────────────────────
 - id: switch.turoffner
@@ -396,7 +409,7 @@
   unit: "m³"
   alexa: false
   hardware: ESP32 ESPHome
-  
+
 
 # ──────────────────────────────────────────────
 # Sensoren (MQTT generisch – Tasmota etc.)

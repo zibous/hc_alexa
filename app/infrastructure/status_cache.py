@@ -177,7 +177,7 @@ class StatusCache:
             self._msg_count += 1
 
             if self._msg_count <= 5 or self._msg_count % 100 == 0:
-                logger.info("StatusCache: MQTT msg count: %d (last: %s)", self._msg_count, topic)
+                logger.debug("StatusCache: MQTT msg count: %d (last: %s)", self._msg_count, topic)
         except (json.JSONDecodeError, UnicodeDecodeError):
             pass
 
