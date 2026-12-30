@@ -10,11 +10,9 @@ APP_NAME = alexa_fastapi
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
-.PHONY: build up down
+.PHONY: build-base build up down
 
 .PHONY: up down restart build logs test-discovery test-power-on test-power-off test-roller test-health
-
- VERSION := $(shell git describe --tags --always)
 
  PYTHON_FILES := $(wildcard *.py) $(wildcard app/*.py)
 
@@ -40,13 +38,16 @@ check-syntax:
 # Docker
 # ---------------------------------------------------------
 
+build-base: ## Baut das gemeinsame Python/OS-Basis-Image
+	docker build -f ../base_image/Dockerfile.base -t hc-python-base:py312 ../base_image
+
 check-config: ## YAML-Syntax und Struktur prüfen
 	docker compose config
 
 check-build: ## Simuliert den Build-Prozess (Trockenlauf)
 	docker compose --dry-run up --build -d
 
-check-dockerfiles: # Nutzt den schnellen Buildkit-Check für alle Dockerfiles im Compose-File
+check-dockerfiles: build-base # Nutzt den schnellen Buildkit-Check für alle Dockerfiles im Compose-File
 	BUILDKIT_DOCKERFILE_CHECK=1 docker compose build
 
 check-buildall: config check-dockerfiles
@@ -66,13 +67,13 @@ down: ## Stop containers
 restart: sync-z2m ## Restart containers (mit Z2M-Sync)
 	docker compose restart
 
-rebuild: sync-z2m ## Rebuild and restart (no cache)
+rebuild: build-base sync-z2m ## Rebuild and restart (no cache)
 	docker compose down
 	@rm -f logs/app.log logs/app.log.*
 	docker compose build --no-cache
 	docker compose up -d --force-recreate
 
-build: sync-z2m
+build: build-base sync-z2m
 	docker compose up -d --build
 
 logs:
@@ -102,7 +103,7 @@ install: ## Install dependencies
 jsbuild: ## 🔧 Komprimiert JS und CSS parallel über Docker – maximal optimiert
 	@echo "📦 Starte JS & CSS Bundling via Docker & esbuild..."
 	@cp ../shared/themes/theme.css frontend/static/css/theme.css
-	@docker run --rm -v "$$(pwd)":/app -w /app node:20-alpine sh -c "\
+	@docker run --rm -v "$$(pwd)":/app -w /app local/esbuild:0.28.2 sh -c "\
 		npx esbuild frontend/static/js/app.js --bundle --minify --sourcemap --target=es2020 --outfile=frontend/static/js/app.bundle.js && \
 		npx esbuild frontend/static/css/style.css --bundle --minify --sourcemap --outfile=frontend/static/css/style.bundle.css"
 	@echo "✅ Fertig!"

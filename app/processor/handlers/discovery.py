@@ -50,8 +50,9 @@ class DiscoveryHandler:
         caps = []
 
         if d.type == "switch":
-            caps.append(self._power_controller())
-            caps.append(self._contact_sensor())
+            caps.append(self._power_controller(proactive=bool(d.status_topic or d.protocol == "hc_bosch")))
+            if d.contact_sensor:
+                caps.append(self._contact_sensor())
 
         elif d.type == "purifier":
             caps.append(self._power_controller())
@@ -113,14 +114,14 @@ class DiscoveryHandler:
             "proactivelyReported": True,
         }
 
-    def _power_controller(self) -> dict:
+    def _power_controller(self, proactive: bool = False) -> dict:
         return {
             "type": "AlexaInterface",
             "interface": "Alexa.PowerController",
             "version": "3",
             "properties": {
                 "supported": [{"name": "powerState"}],
-                "proactivelyReported": False,
+                "proactivelyReported": proactive,
                 "retrievable": True,
             },
         }

@@ -19,6 +19,7 @@ class Settings(BaseSettings):
 
     # Pfade
     DEVICES_YAML_PATH: str = Field(default="data/devices.yaml")
+    HC_BOSCH_URL: str = Field(default="http://10.1.1.119:5021")
 
     REOLINK_IP: str = Field(default="")
     REOLINK_PASSWORD: str = Field(default="")

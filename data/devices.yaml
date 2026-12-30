@@ -5,6 +5,32 @@
 # INTERIOR_BLIND, TEMPERATURE_SENSOR, THERMOSTAT, LIGHT, SWITCH, SENSOR
 
 # ──────────────────────────────────────────────
+# Geschirrspüler
+# ──────────────────────────────────────────────
+- id: switch.Abwaschmaschine
+  name: "Strom Bosch-o-mat"
+  type: switch
+  category: SWITCH
+  ip: "10.1.1.118"
+  protocol: mqtt
+  topic_id: "tele/GSP100/STATE"
+  status_topic: "stat/GSP100/POWER"
+  sync_group: "dishwasher_power"
+  topic: "cmnd/GSP100/POWER"
+  value_path: "POWER"
+  hardware: Sonoff Switch Tasmota
+
+- id: switch.geschirrspueler
+  name: "Bosch-o-mat"
+  type: switch
+  category: SWITCH
+  protocol: hc_bosch
+  ip: "${HC_BOSCH_URL}"
+  sync_group: "dishwasher_power"
+  hardware: Bosch SMV4HCX48E mit Sonoff Pow
+  contact_sensor: false
+
+# ──────────────────────────────────────────────
 # Kamera
 # ──────────────────────────────────────────────
 # - id: camera.haustuer

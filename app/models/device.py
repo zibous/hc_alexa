@@ -9,6 +9,8 @@ class DeviceConfig(BaseModel):
     category: str                          # Alexa display category
     protocol: str                          # shelly, z2m, mqtt, esphome, midea, miio, rtsp
     topic_id: Optional[str] = None         # MQTT Gerätename (z2m friendly_name), falls ≠ id
+    status_topic: Optional[str] = None     # Optionales direktes Status-Topic, z. B. Tasmota stat/.../POWER
+    sync_group: Optional[str] = None        # Gleicher physischer Schalter über mehrere Alexa-Endpunkte
     ip: Optional[str] = None               # Bei shelly + esphome + midea + miio + rtsp
     channel: Optional[str] = "0"           # Bei shelly
     topic: Optional[str] = None            # Bei mqtt (vollständiges custom topic)
@@ -19,6 +21,7 @@ class DeviceConfig(BaseModel):
     unit: Optional[str] = None             # Einheit für Anzeige (z.B. "m³", "°C")
     alexa: bool = True                     # False = nur Dashboard, nicht in Alexa Discovery
     hardware: str = ""
+    contact_sensor: bool = True
     # Midea/Comfee spezifisch
     device_id: Optional[str] = None        # Midea device ID
     token: Optional[str] = None            # Auth-Token (midea + miio)

@@ -270,6 +270,10 @@ class StateHandler:
     def _read_power_state(self, device: DeviceConfig) -> str:
         """Liest Power-Status je nach Protokoll."""
         try:
+            if device.protocol == "hc_bosch" and device.ip:
+                resp = httpx.get(f"{device.ip}/api/power", timeout=3.0)
+                resp.raise_for_status()
+                return "ON" if resp.json().get("on") is True else "OFF"
             if device.protocol == "shelly" and device.ip:
                 return self._read_shelly_power(device)
             elif device.protocol == "esphome" and device.ip and device.endpoint_status:

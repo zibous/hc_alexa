@@ -1,11 +1,4 @@
-FROM python:3.12-slim
-
-# Environment variables
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PYTHONPATH=/app \
-    PIP_NO_CACHE_DIR=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1
+FROM hc-python-base:py312
 
 # Labels
 LABEL maintainer="Peter Siebler <peter.siebler@gmail.com>" \
@@ -15,11 +8,8 @@ LABEL maintainer="Peter Siebler <peter.siebler@gmail.com>" \
       dockhand.check-update="false" \
       dockhand.ignore="true"
 
-WORKDIR /app
-
-# System-Abhängigkeiten
+# Build-Werkzeuge nur für Abhängigkeiten dieses Dienstes.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl \
     gcc \
     python3-dev \
     && rm -rf /var/lib/apt/lists/*

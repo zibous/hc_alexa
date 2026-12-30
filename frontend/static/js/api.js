@@ -1,8 +1,8 @@
 // frontend/static/js/api.js – API-Aufrufe
 const BASE = 'api';
 
-export async function fetchDevices() {
-    const res = await fetch(`${BASE}/devices`);
+export async function fetchDevices(options = {}) {
+    const res = await fetch(`${BASE}/devices`, options);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.json();
 }

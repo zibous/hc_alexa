@@ -111,6 +111,13 @@ class ControlHandler:
             endpoint = d.endpoint_on if state == "ON" else d.endpoint_off
             if endpoint:
                 httpx.post(f"http://{d.ip}/{endpoint}", timeout=5)
+        elif d.protocol == "hc_bosch":
+            async with httpx.AsyncClient(timeout=5) as client:
+                if state == "ON":
+                    response = await client.post(f"{d.ip}/api/alexa/start")
+                else:
+                    response = await client.post(f"{d.ip}/api/power", json={"on": False})
+                response.raise_for_status()
         elif d.protocol == "z2m":
             self.mqtt.publish(f"{settings.Z2M_TOPIC_BASE}/{d.mqtt_name}/set", {"state": state})
         elif d.protocol == "mqtt":

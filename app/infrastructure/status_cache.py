@@ -25,6 +25,7 @@ class StatusCache:
 
     def __init__(self):
         self._cache: dict[str, dict] = {}
+        self._topic_aliases: dict[str, str] = {}
         self._name_map: dict[str, str] = {}  # ieee_addr → friendly_name
         self._msg_count = 0
 
@@ -139,6 +140,11 @@ class StatusCache:
             if d.protocol == "mqtt" and d.topic_id:
                 client.subscribe(d.topic_id)
                 logger.debug("StatusCache: Custom subscribe → %s", d.topic_id)
+                self._topic_aliases[d.topic_id] = d.topic_id
+                if d.status_topic:
+                    client.subscribe(d.status_topic)
+                    self._topic_aliases[d.status_topic] = d.topic_id
+                    logger.debug("StatusCache: Status subscribe → %s (Cache: %s)", d.status_topic, d.topic_id)
 
     def _on_message(self, client: mqtt.Client, userdata: Any, msg: mqtt.MQTTMessage):
         topic = msg.topic
@@ -161,25 +167,56 @@ class StatusCache:
                 pass
             return
 
-        # Custom MQTT Topics (gespeichert unter vollem Topic als Key)
+        # Custom MQTT Topics; Tasmota stat responses aliasen auf den Tele-Cache-Key.
         try:
             raw = msg.payload.decode("utf-8").strip()
+            cache_key = self._topic_aliases.get(topic, topic)
+            previous = self._cache.get(cache_key, {})
+            new_power_state = None
             # Plain-Text Payloads (z.B. Tasmota "ON"/"OFF")
             if raw in ("ON", "OFF"):
-                self._cache[topic] = {"state": raw}
+                self._cache[cache_key] = {"state": raw}
+                new_power_state = raw
             else:
                 payload = json.loads(raw)
                 if isinstance(payload, dict):
-                    self._cache[topic] = payload
+                    self._cache[cache_key] = payload
+                    power = payload.get("POWER")
+                    if str(power).upper() in ("ON", "OFF"):
+                        new_power_state = str(power).upper()
                     # Proaktive ChangeReports bei Temperaturänderung
                     if "temperature" in payload:
                         self._notify_change_report(topic, payload["temperature"])
             self._msg_count += 1
 
+            old_power_state = previous.get("state", previous.get("POWER"))
+            if new_power_state and str(old_power_state).upper() != new_power_state:
+                self._notify_power_change(cache_key, topic, new_power_state)
+
             if self._msg_count <= 5 or self._msg_count % 100 == 0:
                 logger.debug("StatusCache: MQTT msg count: %d (last: %s)", self._msg_count, topic)
         except (json.JSONDecodeError, UnicodeDecodeError):
             pass
+
+    def _notify_power_change(self, cache_key: str, topic: str, state: str):
+        """Sendet Schalteränderungen an alle Alexa-Endpunkte derselben Gruppe."""
+        try:
+            from app.core.device_loader import load_devices
+            from app.services.change_report import ChangeReportService
+
+            devices = load_devices()
+            source = next((d for d in devices if d.topic_id == cache_key or d.status_topic == topic), None)
+            if not source:
+                return
+            targets = [source]
+            if source.sync_group:
+                targets = [d for d in devices if d.sync_group == source.sync_group]
+            reporter = ChangeReportService.get()
+            for device in targets:
+                if device.alexa and device.type == "switch":
+                    reporter.check_and_report_power(device.id, state)
+        except Exception as exc:
+            logger.debug("Power-ChangeReport fehlgeschlagen: %s", exc)
 
     def _notify_change_report(self, topic_id: str, temperature: Any):
         """Benachrichtigt den ChangeReport-Service über Temperaturänderungen."""

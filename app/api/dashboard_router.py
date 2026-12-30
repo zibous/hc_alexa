@@ -105,6 +105,24 @@ async def _miio_status(device) -> dict:
         return {}
 
 
+async def _hc_bosch_status(base_url: str) -> dict:
+    """Holt WLAN- und Sonoff-Status aus hc_bosch."""
+    try:
+        async with httpx.AsyncClient(timeout=4.0) as client:
+            response = await client.get(f"{base_url.rstrip('/')}/api/live")
+            response.raise_for_status()
+            data = response.json()
+        power = data.get("power_switch", {}).get("on")
+        return {
+            "state": "ON" if power is True else "OFF" if power is False else None,
+            "bosch_online": data.get("bosch_connected"),
+            "start_status": data.get("alexa_start"),
+        }
+    except Exception as exc:
+        logger.debug("hc_bosch %s nicht erreichbar: %s", base_url, exc)
+        return {"state": None, "bosch_online": None, "start_status": None}
+
+
 @router.get("/devices")
 async def get_devices():
     """Liefert alle Geräte mit aktuellem Status."""
@@ -124,6 +142,8 @@ async def get_devices():
             http_tasks[d.id] = _midea_status(d)
         elif d.protocol == "miio":
             http_tasks[d.id] = _miio_status(d)
+        elif d.protocol == "hc_bosch" and d.ip:
+            http_tasks[d.id] = _hc_bosch_status(d.ip)
 
     http_results = {}
     if http_tasks:
@@ -175,6 +195,9 @@ async def get_devices():
             device_info["state"] = "ON" if raw_state == "ON" else "OFF" if raw_state else None
             if d.type in ("dimmer", "light"):
                 device_info["brightness"] = state_data.get("brightness")
+            if d.protocol == "hc_bosch":
+                device_info["bosch_online"] = state_data.get("bosch_online")
+                device_info["start_status"] = state_data.get("start_status")
         elif d.type == "purifier":
             device_info["state"] = state_data.get("state")
             device_info["mode"] = state_data.get("mode", "unknown")
@@ -209,7 +232,22 @@ async def control_device(req: ControlRequest):
     if not device:
         raise HTTPException(status_code=404, detail="Gerät nicht gefunden")
 
-    mqtt = MqttClient.get()
+    mqtt = MqttClient.get() if device.protocol in ("mqtt", "z2m") else None
+
+    if req.action == "start":
+        if device.protocol != "hc_bosch" or not device.ip:
+            raise HTTPException(status_code=400, detail="Start ist nur für hc_bosch verfügbar")
+        try:
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                response = await client.post(f"{device.ip.rstrip('/')}/api/alexa/start")
+                response.raise_for_status()
+                start_status = response.json()
+            return {"ok": True, "device": device.id, "action": "start", "start_status": start_status}
+        except httpx.HTTPStatusError as exc:
+            detail = exc.response.text or "Bosch-Start konnte nicht angefordert werden"
+            raise HTTPException(status_code=exc.response.status_code, detail=detail) from exc
+        except httpx.HTTPError as exc:
+            raise HTTPException(status_code=502, detail="hc_bosch ist nicht erreichbar") from exc
 
     if req.action == "power":
         state = "on" if req.value == "ON" else "off"
@@ -225,8 +263,10 @@ async def control_device(req: ControlRequest):
                 async with httpx.AsyncClient(timeout=5.0) as client:
                     await client.post(f"http://{device.ip}/{endpoint}")
         elif device.protocol == "z2m":
+            assert mqtt is not None
             mqtt.publish(f"{settings.Z2M_TOPIC_BASE}/{device.mqtt_name}/set", {"state": req.value})
         elif device.protocol == "mqtt":
+            assert mqtt is not None
             mqtt.publish(device.topic, req.value)
         elif device.protocol == "midea":
             try:
@@ -246,6 +286,7 @@ async def control_device(req: ControlRequest):
             async with httpx.AsyncClient(timeout=5.0) as client:
                 await client.get(f"http://{device.ip}/light/{device.channel}?turn=on&brightness={int(req.value)}")
         elif device.protocol == "z2m":
+            assert mqtt is not None
             mqtt.publish(f"{settings.Z2M_TOPIC_BASE}/{device.mqtt_name}/set", {"brightness": int(req.value)})
 
     elif req.action == "position":
@@ -253,6 +294,7 @@ async def control_device(req: ControlRequest):
             async with httpx.AsyncClient(timeout=5.0) as client:
                 await client.get(f"http://{device.ip}/roller/{device.channel}?go=to_pos&roller_pos={int(req.value)}")
         elif device.protocol == "z2m":
+            assert mqtt is not None
             mqtt.publish(f"{settings.Z2M_TOPIC_BASE}/{device.mqtt_name}/set", {"position": int(req.value)})
 
     elif req.action == "roller_cmd":
@@ -262,6 +304,7 @@ async def control_device(req: ControlRequest):
 
     elif req.action == "temperature":
         if device.protocol == "z2m":
+            assert mqtt is not None
             mqtt.publish(f"{settings.Z2M_TOPIC_BASE}/{device.mqtt_name}/set", {"current_heating_setpoint": float(req.value)})
         elif device.protocol == "midea":
             try:
@@ -272,6 +315,7 @@ async def control_device(req: ControlRequest):
 
     elif req.action == "system_mode":
         if device.protocol == "z2m":
+            assert mqtt is not None
             mqtt.publish(f"{settings.Z2M_TOPIC_BASE}/{device.mqtt_name}/set", {"system_mode": str(req.value)})
         elif device.protocol == "midea":
             try:

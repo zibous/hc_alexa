@@ -52,6 +52,9 @@ export function renderDevices(devices, actionHandler) {
 function renderCard(d) {
   const icon = icons[d.type] || icons.switch;
   const control = renderControl(d);
+  const status = d.protocol === 'hc_bosch'
+    ? `<div class="device-status"><span class="online-dot ${d.bosch_online === true ? 'online' : d.bosch_online === false ? 'offline' : 'unknown'}"></span>${d.bosch_online === true ? 'Bosch WLAN verbunden' : d.bosch_online === false ? 'Bosch WLAN getrennt' : 'Bosch WLAN Status unbekannt'}<br>${d.status || ''}</div>`
+    : `<div class="device-status">${d.status || ''}</div>`;
 
   return `
     <div class="device-card" data-id="${d.id}" data-type="${d.type}">
@@ -63,7 +66,7 @@ function renderCard(d) {
         ${'' /* Toggle entfernt – Switches nutzen jetzt den Power-Button */}
       </div>
       ${control}
-      <div class="device-status">${d.status || ''}</div>
+      ${status}
     </div>`;
 }
 
